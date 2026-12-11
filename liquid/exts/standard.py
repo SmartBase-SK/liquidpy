@@ -12,7 +12,7 @@ from jinja2.lexer import (
     Token,
 )
 
-from ..utils import peek_tokens
+from ..utils import look_token, peek_tokens
 from ..tags.standard import standard_tags
 from ..patching import cycle
 
@@ -72,7 +72,7 @@ class LiquidStandardExtension(LiquidExtension):
             elif (
                 token_type is TOKEN_LPAREN
                 and stream.current.type in (TOKEN_NAME, TOKEN_INTEGER)
-                and stream.look().type is TOKEN_DOT
+                and look_token(stream).type is TOKEN_DOT
             ):
                 tokens_ahead = peek_tokens(stream, 5)
                 if (

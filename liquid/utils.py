@@ -22,16 +22,29 @@ def peek_tokens(stream: "TokenStream", n: int = 1) -> List["Token"]:
     Returns:
         List of n tokens ahead.
     """
-    out = []
-    pushes = []
-    for _ in range(n):
-        out.append(next(stream))
-        pushes.append(stream.current)
-
-    for token in pushes:
-        stream.push(token)
+    out = [next(stream) for _ in range(n)]
+    _unread(stream, out[1:] + [stream.current])
     stream.current = out[0]
     return out
+
+
+def look_token(stream: "TokenStream") -> "Token":
+    """Look at the token after the current one, keeping the token order
+
+    Args:
+        stream: The token stream
+
+    Returns:
+        The token after the current one.
+    """
+    if stream._pushed:
+        return stream._pushed[0]
+    return stream.look()
+
+
+def _unread(stream: "TokenStream", tokens: List["Token"]) -> None:
+    # TokenStream.push() appends behind tokens that are already pushed back
+    stream._pushed.extendleft(reversed(tokens))
 
 
 def parse_tag_args(
