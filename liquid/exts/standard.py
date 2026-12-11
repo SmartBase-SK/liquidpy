@@ -12,7 +12,7 @@ from jinja2.lexer import (
     Token,
 )
 
-from ..utils import peek_tokens
+from ..utils import look_token, peek_tokens
 from ..tags.standard import standard_tags
 from ..patching import cycle
 
@@ -43,9 +43,11 @@ class LiquidStandardExtension(LiquidExtension):
     def filter_stream(self, stream: "TokenStream") -> Generator:
         """Supports for liquid features"""
         for token in stream:
+            token_type = token.type
             # .size => .__len__()
-            if token.type is TOKEN_DOT:
-                if stream.current.test("name:size"):
+            if token_type is TOKEN_DOT:
+                current = stream.current
+                if current.type is TOKEN_NAME and current.value == "size":
                     stream.skip()  # skip 'size'
                     yield token
                     yield Token(token.lineno, "name", "__len__")
@@ -54,26 +56,25 @@ class LiquidStandardExtension(LiquidExtension):
                 else:
                     yield token
 
-            # turn "contains" to "is contains" to use "contains" as a test
-            elif token.test("name:contains"):
-                yield Token(token.lineno, "name", "is")
-                yield token
-
-            # turn forloop to loop
-            elif token.test("name:forloop"):
-                # only when we do forloop.xxx
-                if stream.current.type is TOKEN_DOT:
+            elif token_type is TOKEN_NAME:
+                value = token.value
+                # turn "contains" to "is contains" to use "contains" as a test
+                if value == "contains":
+                    yield Token(token.lineno, "name", "is")
+                    yield token
+                # turn forloop to loop, only when we do forloop.xxx
+                elif value == "forloop" and stream.current.type is TOKEN_DOT:
                     yield Token(token.lineno, "name", "loop")
                 else:
                     yield token
 
             # (a..b) => range(a, b + 1)
-            elif token.type is TOKEN_LPAREN and stream.current.type in (
-                TOKEN_NAME,
-                TOKEN_INTEGER,
+            elif (
+                token_type is TOKEN_LPAREN
+                and stream.current.type in (TOKEN_NAME, TOKEN_INTEGER)
+                and look_token(stream).type is TOKEN_DOT
             ):
                 tokens_ahead = peek_tokens(stream, 5)
-                # print(tokens_ahead)
                 if (
                     len(tokens_ahead) < 5
                     or tokens_ahead[0].type not in (TOKEN_INTEGER, TOKEN_NAME)

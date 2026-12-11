@@ -91,13 +91,27 @@ def _expand_liquid_body(body, source, body_offset, name, filename):
     )
 
 
-def _next_delimiter(source, cursor, delimiters):
-    matches = (
-        (offset, kind, start, end)
-        for kind, start, end in delimiters
-        if (offset := source.find(start, cursor)) >= 0
-    )
-    return min(matches, default=None)
+class _DelimiterFinder:
+    """Find the nearest delimiter, searching again only for those already passed."""
+
+    def __init__(self, source, delimiters):
+        self.source = source
+        self.pending = [(-1, kind, start, end) for kind, start, end in delimiters]
+
+    def next(self, cursor):
+        nearest = None
+        remaining = []
+        for found in self.pending:
+            if found[0] < cursor:
+                offset = self.source.find(found[2], cursor)
+                if offset < 0:
+                    continue
+                found = (offset, *found[1:])
+            remaining.append(found)
+            if nearest is None or found < nearest:
+                nearest = found
+        self.pending = remaining
+        return nearest
 
 
 def _expand_liquid_tags(
@@ -121,8 +135,9 @@ def _expand_liquid_tags(
     )
     output = []
     cursor = 0
+    finder = _DelimiterFinder(source, delimiters)
 
-    while delimiter := _next_delimiter(source, cursor, delimiters):
+    while delimiter := finder.next(cursor):
         offset, kind, start, end = delimiter
         output.append(source[cursor:offset])
         delimiter_end = source.find(end, offset + len(start))
